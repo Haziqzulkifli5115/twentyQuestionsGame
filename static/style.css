@@ -1,0 +1,10 @@
+body { font-family: system-ui, sans-serif; background: #f6f5f1; color: #222; margin: 0; }
+main { max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+h1 { margin-bottom: 0.25rem; }
+#history { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 1rem 1rem 1rem 2.5rem; min-height: 4rem; list-style: none; }
+#history li { margin: 0.2rem 0; }
+form { display: flex; gap: 0.5rem; margin: 1rem 0; flex-wrap: wrap; }
+input { flex: 1; min-width: 12rem; padding: 0.5rem; font-size: 1rem; }
+button { padding: 0.5rem 1rem; font-size: 1rem; cursor: pointer; }
+#result { font-size: 1.2rem; font-weight: bold; }
+.error { color: #b00020; font-weight: bold; }

@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+python-dotenv
+langchain
+langgraph
+langgraph-checkpoint-postgres
+langchain-openai
+psycopg[binary]
+psycopg-pool
+pytest
+httpx
