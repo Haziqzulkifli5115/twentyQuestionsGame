@@ -1,29 +1,30 @@
 import type { User } from '~/utils/types'
 
-type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
+type Method = 'GET' | 'POST'
 
-export const useToken = () =>
-  useCookie<string | null>('tq_token', {
-    sameSite: 'strict',
-    maxAge: 60 * 60 * 24 * 7,
-    default: () => null,
-  })
+const PUBLIC_PAGES = ['/login', '/register', '/forgot-password', '/reset-password']
 
 export function useApi() {
-  const token = useToken()
   const user = useState<User | null>('user', () => null)
+  const setup = useSetup()
   const nuxtApp = useNuxtApp()
 
   return function api<T>(path: string, method: Method = 'GET', body?: Record<string, unknown>): Promise<T> {
     return $fetch<T>(path, {
       method,
       body,
-      headers: token.value ? { Authorization: `Bearer ${token.value}` } : undefined,
+      credentials: 'same-origin',
       async onResponseError({ response }) {
-        if (response.status === 401 && token.value) {
-          token.value = null
+        const data = response._data as { code?: string; detail?: string } | undefined
+        if (data?.code === 'openai_key') {
+          setup.openWith(data.detail || 'Your OpenAI key needs attention.')
+          return
+        }
+        if (response.status === 401 && !path.startsWith('/api/auth/') && user.value) {
           user.value = null
-          await nuxtApp.runWithContext(() => navigateTo('/login'))
+          if (!PUBLIC_PAGES.includes(nuxtApp.$router.currentRoute.value.path)) {
+            await nuxtApp.runWithContext(() => navigateTo('/login'))
+          }
         }
       },
     })

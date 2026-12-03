@@ -1,7 +1,6 @@
-import db as database
-import rules
-import settings
-from game import Store
+from . import db as database
+from . import rules, settings
+from .game import Store
 
 
 def to_turn(line):

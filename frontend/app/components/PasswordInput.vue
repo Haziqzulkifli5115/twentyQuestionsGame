@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const model = defineModel<string>({ default: '' })
-defineProps<{ id: string; autocomplete?: string }>()
+withDefaults(defineProps<{ id: string; autocomplete?: string; required?: boolean }>(), { required: true })
 const shown = ref(false)
 </script>
 
@@ -11,8 +11,8 @@ const shown = ref(false)
       v-model="model"
       :type="shown ? 'text' : 'password'"
       :autocomplete="autocomplete || 'current-password'"
-      maxlength="128"
-      required
+      maxlength="200"
+      :required="required"
     >
     <button
       type="button"

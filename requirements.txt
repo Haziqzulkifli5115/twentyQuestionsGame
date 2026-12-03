@@ -1,10 +1,11 @@
 fastapi
 uvicorn
 python-dotenv
-langchain
 langgraph
+langgraph-checkpoint-sqlite
 langgraph-checkpoint-postgres
 langchain-openai
+openai
 psycopg[binary]
 psycopg-pool
 pytest

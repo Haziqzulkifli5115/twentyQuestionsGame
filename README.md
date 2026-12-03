@@ -1,149 +1,77 @@
 # Twenty Questions
 
-A guessing game with a Python backend (FastAPI, LangGraph, PostgreSQL) and a Nuxt 4 frontend.
+Twenty Questions is a guessing game set in a dark-fantasy arena. The Oracle secretly picks one of ten things (an animal, a food, an object or a place) and tells you only its category. You have 20 moves to unmask it: ask yes/no questions, make guesses, and once you are halfway through, use the Oracle's Eye for a single hint. The Oracle is powered by an OpenAI model, but the rules are enforced by the game itself: it picks the secret, judges every guess and counts every move, so the model can only answer yes, no, sometimes or unclear. Wins earn points, points earn tiers, and every player has a permanent Game ID on the leaderboard.
 
-## What you need
+**Developers:** see [DEVELOPING.md](DEVELOPING.md). **How it works inside:** see [ARCHITECTURE.md](ARCHITECTURE.md).
 
-- Python 3.12 or newer (your conda environment `game` works)
-- Node.js 20 or newer (22 LTS recommended), from https://nodejs.org
-- PostgreSQL 14 or newer, from https://www.postgresql.org/download/ (the Windows installer includes pgAdmin)
+## Install and play
 
-## 1. Create the database (first time only)
+1. **Download** the installer for your system from the [Releases page](https://github.com/Haziqzulkifli5115/twentyQuestionsGame/releases/latest):
+   - Windows 10 or 11 (64-bit): `TwentyQuestions-Setup-<version>.exe`
+   - Linux (64-bit, Ubuntu 22.04+ or Debian 12+): `TwentyQuestions-<version>.AppImage`, or `twenty-questions_<version>_amd64.deb`
+2. **Run it** and follow the screens.
+   - **Windows:** double-click the file, then Next and Finish. The installer is not code-signed, so Windows may show **"Windows protected your PC"**. Click **More info**, then **Run anyway**.
+   - **Linux AppImage:** right-click the file, open **Properties → Permissions**, tick **Allow executing file as program**, then double-click it. (Terminal: `chmod +x TwentyQuestions-*.AppImage`.)
+   - **Linux .deb:** double-click the file and press **Install**.
+3. **Open the game** from the Start menu or desktop icon (Windows), or from your applications menu (Linux). A small Twenty Questions window opens, and your browser opens the game. **Closing that small window stops the game.**
+4. **First time only:** paste your OpenAI API key, press **Test key**, then **Save and play**. Add an email address and app password only if you want **Forgot password** to work; otherwise press **Skip email**.
 
-During the PostgreSQL install you choose a password for the `postgres` user. Remember it.
+   ![The first-run pop-up](docs/setup-popup.png)
 
-Then create an empty database called `twenty_questions`, either in pgAdmin (right-click **Databases → Create → Database…**) or in a terminal:
+5. **Create an account and play.**
 
-```
-psql -U postgres -c "CREATE DATABASE twenty_questions;"
-```
+Nothing else to install: no Python, Node.js, Docker or database. Everything is inside the installer.
 
-The game creates its own tables the first time it starts.
+## The rules
 
-## 2. Make your .env (first time only)
+- The Oracle picks one secret: elephant, penguin, pizza, banana, bicycle, guitar, umbrella, pyramid, moon or telescope. You are told its category.
+- Every move uses one of your **20 questions**: a question, a wrong guess and the hint all cost one.
+- The Oracle answers a question with exactly one word: **yes**, **no**, **sometimes** or **unclear**.
+- A right guess wins at once. "an elephant", "the bike" and plurals count.
+- The **hint** unlocks after 10 questions and can be used once. It never says the secret's name.
+- You lose when the 20th question is used without a right guess. The Oracle then reveals the secret.
+- Questions and guesses are 2 to 200 characters.
+- **Scoring:** a win is worth 21 minus the questions used (a first-try win scores 20). Points decide your tier: Squire, Warden, Vanguard, Champion, Warlord, Mythic.
 
-Copy `.env.example` to `.env` and fill it in:
+## Controls
 
-```dotenv
-OPENAI_MODEL=gpt-6-luna
-OPENAI_API_KEY=
-
-
-# LLM Costing
-OPENAI_PRICE_INPUT_PER_M=0.10
-OPENAI_PRICE_OUTPUT_PER_M=0.50
-
-
-# Database
-DB_HOST=localhost
-DB_PORT=5432
-DB_NAME=twenty_questions
-DB_USER=postgres
-DB_PASSWORD=
-```
-
-- Put your PostgreSQL password after `DB_PASSWORD=`. Special characters such as `@` or `#` are fine.
-- If you prefer one line, `DATABASE_URL=postgresql://user:password@host:port/name` also works and takes priority over the `DB_` settings.
-- Leave `OPENAI_API_KEY` empty to play in free practice mode (no AI, no cost).
-- With a key, every AI call is priced with the two `PRICE` settings (US dollars per million tokens).
-- Never share `.env` or commit it. It is already in `.gitignore`.
-
-## 3. Run it
-
-You need two terminals, both started in the `twenty_questions` folder.
-
-**Terminal 1: backend**
-
-```
-conda activate game
-python -m pip install -r requirements.txt
-python main.py
-```
-
-Leave it running. The API listens on http://127.0.0.1:8401.
-
-**Terminal 2: frontend**
-
-```
-cd frontend
-npm install
-npm run dev
-```
-
-Open http://localhost:3000. Create an account and play.
-
-You only need `pip install` and `npm install` the first time.
-
-## Tests and the terminal game
-
-```
-python -m pytest -q tests
-python play.py
-```
-
-The tests need PostgreSQL running. Each test creates its own temporary schema in your database and drops it afterwards, so your real accounts and games are never touched.
-To use a separate database for tests, add `TEST_DATABASE_URL=...` to `.env`.
-
-## AI cost tracking
-
-- Each AI call prints its tokens and cost in the backend terminal, for example `[llm] 412 input + 3 output tokens = $0.000043`.
-- Each game saves its total input tokens, output tokens and cost in the `games` table.
-- The game screen shows the cost of the current game, and the profile page shows your total.
-
-## Forgot password without email
-
-With no email server set up, the reset link is printed in the backend terminal (Terminal 1). Copy it into your browser.
-To send real emails, fill in the optional `SMTP_` settings in `.env`.
-
-## Database schema
-
-`schema.sql` holds the game's tables. The backend runs it every time it starts (`db.py` reads it), so the tables are always up to date and you never have to run it yourself.
-
-To create the tables by hand, for example to inspect them before the first start:
-
-```
-psql -U postgres -d twenty_questions -f schema.sql
-```
-
-LangGraph's own tables (`checkpoints`, `checkpoint_blobs`, `checkpoint_writes`, `checkpoint_migrations`) are not in `schema.sql`. LangGraph creates and upgrades them itself when the backend starts.
-
-## Where things are saved (PostgreSQL)
-
-| Table | Holds |
+| Key or button | Does |
 | --- | --- |
-| `users` | email, username, unique in-game ID, password hash |
-| `sessions` | login sessions (hashed tokens, 7 days) |
-| `password_resets` | reset links (hashed tokens, 30 minutes, single use) |
-| `games` | owner, secret, status, questions used, tokens and cost |
-| `checkpoints`, `checkpoint_blobs`, `checkpoint_writes` | LangGraph state for every game: each question and answer |
+| Type in the box, then **Enter** or **Ask** | Ask a yes/no question |
+| **Shift+Enter** or **Guess** | Guess the secret |
+| **Hint** button | Use the Oracle's Eye (after 10 questions, once per game) |
+| **F11** | Full screen (browser) |
+| **Settings** (top right) | Change your OpenAI key, model or email |
 
-Unfinished games carry on after a restart.
+## Your OpenAI key and what it costs
 
-## How it fits together
+The key is **your own**, and OpenAI charges **your** account for every question. One full game costs about **$_AVERAGE_COST_PER_GAME_** on average (from the [cost report](submission/cost_report.md)). Set a monthly spending limit at platform.openai.com if you want a cap.
 
-| Part | Files |
+The key is stored only on your computer, in your data folder (below). The game never shows it again in full: Settings shows only its last four characters.
+
+## Where your data lives
+
+| System | Folder |
 | --- | --- |
-| Game rules (plain Python) | `rules.py` |
-| AI host, practice host, cost tracking | `llm.py`, `practice.py`, `models.py` |
-| LangGraph game graph | `graph.py` |
-| Saved games and leaderboard | `game.py` (PostgresSaver checkpointer + `games` table) |
-| Accounts, passwords, sessions, in-game IDs | `auth.py`, `db.py`, `mailer.py` |
-| Settings from `.env` | `settings.py` |
-| Web API | `main.py`, `localweb.py` |
-| Frontend | `frontend/app/` (pages, components, composables) |
+| Windows | `%APPDATA%\TwentyQuestions\` |
+| Linux | `~/.config/twenty-questions/` |
 
-The browser only talks to the Nuxt server. Nuxt forwards every `/api/...` request to the backend on port 8401.
+It holds `settings.json` (your key and email settings, readable only by you), `twenty.db` (accounts, Game IDs, saved games and the leaderboard) and `game.log`. Updating the game keeps this folder.
 
-## Scoring
+## Uninstall
 
-A win is worth 21 minus the questions used: a first-try win scores 20, a win on the 20th question scores 1. A loss scores 0.
-The leaderboard ranks by points, then wins, then best (fewest questions) solve.
+- **Windows:** Settings → Apps → Twenty Questions → Uninstall. It asks **"Also remove my data?"** (default: No).
+- **Linux AppImage:** delete the file. To remove your data too: delete `~/.config/twenty-questions`.
+- **Linux .deb:** `sudo apt remove twenty-questions`, then delete `~/.config/twenty-questions` if you want your data gone.
 
-## If something goes wrong
+## Troubleshooting
 
 | Problem | Try this |
 | --- | --- |
-| `connection refused` or `password authentication failed` | Check PostgreSQL is running and `DB_PASSWORD` in `.env` is right. |
-| `database "twenty_questions" does not exist` | Do step 1 again. |
-| The page says it cannot reach the game server | Start `python main.py` in Terminal 1. |
-| Odd AI answers | Empty `OPENAI_API_KEY` to switch back to practice mode and run the tests. |
+| The page does not open | Click **Open the game** in the small Twenty Questions window. If the window is gone, start the game again from the menu. |
+| "Key rejected" or "no credit left" | The pop-up opens again. Paste a working key and press **Test key**. Check your credit at platform.openai.com. |
+| Port in use | Nothing to do: the game picks a free port by itself. Use the address shown in the small window. |
+| I want to change my key | Press **Settings** (top right), paste the new key, **Test key**, **Save and play**. |
+| Forgot password does nothing | Password reset needs an email. Add one in **Settings** with an app password, then press **Test email**. |
+| Windows protected your PC | Click **More info**, then **Run anyway**. |
+| The AppImage does not start | Make it executable (step 2). On older systems install FUSE: `sudo apt install libfuse2`. Or use the `.deb`. |

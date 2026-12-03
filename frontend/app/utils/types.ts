@@ -25,8 +25,19 @@ export interface Profile extends User {
 }
 
 export interface AuthResult {
-  token: string
   user: User
+}
+
+export interface SetupStatus {
+  configured: boolean
+  key_hint: string | null
+  key_source: 'environment' | 'settings' | null
+  model: string
+  email_enabled: boolean
+  email: string | null
+  smtp_host: string | null
+  smtp_port: string | null
+  settings_file: string
 }
 
 export interface HistoryEntry {

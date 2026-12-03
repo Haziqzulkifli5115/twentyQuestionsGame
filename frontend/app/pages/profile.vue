@@ -61,7 +61,7 @@ async function saveName() {
   if (nameError.value) return
   nameBusy.value = true
   try {
-    profile.value = await api<Profile>('/api/me/username', 'PATCH', { username: username.value.trim() })
+    profile.value = await api<Profile>('/api/me/username', 'POST', { username: username.value.trim() })
     user.value = profile.value
     nameDone.value = 'Username saved.'
   } catch (problem) {

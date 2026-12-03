@@ -1,34 +1,31 @@
 import threading
 import uuid
 
-from langgraph.checkpoint.postgres import PostgresSaver
-
-import graph
-import llm
-import rules
+from . import db as database
+from . import graph, meter, rules
 
 ACTIONS = ("ask", "guess", "hint")
 
 LEADERBOARD_SQL = """
 WITH totals AS (
     SELECT u.id AS user_id, u.username, u.in_game_id, u.created_at,
-           COALESCE(SUM(CASE WHEN g.status = 'won' THEN %(top)s::int - g.used ELSE 0 END), 0)::int AS points,
-           COUNT(*) FILTER (WHERE g.status = 'won')::int AS wins,
-           COUNT(*) FILTER (WHERE g.status IN ('won', 'lost'))::int AS played,
-           MIN(g.used) FILTER (WHERE g.status = 'won') AS best
+           CAST(COALESCE(SUM(CASE WHEN g.status = 'won' THEN %(top)s - g.used ELSE 0 END), 0) AS INTEGER) AS points,
+           CAST(COALESCE(SUM(CASE WHEN g.status = 'won' THEN 1 ELSE 0 END), 0) AS INTEGER) AS wins,
+           CAST(COALESCE(SUM(CASE WHEN g.status IN ('won', 'lost') THEN 1 ELSE 0 END), 0) AS INTEGER) AS played,
+           MIN(CASE WHEN g.status = 'won' THEN g.used END) AS best
     FROM users u
     JOIN games g ON g.user_id = u.id
-    GROUP BY u.id
+    GROUP BY u.id, u.username, u.in_game_id, u.created_at
 )
 SELECT * FROM totals
 WHERE played > 0
-ORDER BY points DESC, wins DESC, best ASC NULLS LAST, created_at ASC
+ORDER BY points DESC, wins DESC, CASE WHEN best IS NULL THEN 1 ELSE 0 END, best ASC, created_at ASC
 """
 
 USAGE_SQL = """
-SELECT COALESCE(SUM(input_tokens), 0)::bigint AS input_tokens,
-       COALESCE(SUM(output_tokens), 0)::bigint AS output_tokens,
-       COALESCE(SUM(cost_usd), 0)::float AS cost_usd
+SELECT COALESCE(SUM(input_tokens), 0) AS input_tokens,
+       COALESCE(SUM(output_tokens), 0) AS output_tokens,
+       COALESCE(SUM(cost_usd), 0) AS cost_usd
 FROM games WHERE user_id = %s
 """
 
@@ -39,18 +36,16 @@ def points_for(status, used):
 
 def usage_of(row):
     return {
-        "input_tokens": int(row["input_tokens"]),
-        "output_tokens": int(row["output_tokens"]),
-        "cost_usd": round(float(row["cost_usd"]), 6),
+        "input_tokens": int(row["input_tokens"] or 0),
+        "output_tokens": int(row["output_tokens"] or 0),
+        "cost_usd": round(float(row["cost_usd"] or 0), 6),
     }
 
 
 class Store:
     def __init__(self, db):
         self.db = db
-        saver = PostgresSaver(db.saver_pool)
-        saver.setup()
-        self.graph = graph.build_graph(saver)
+        self.graph = graph.build_graph(db.checkpointer())
         self.locks = {}
         self.guard = threading.Lock()
 
@@ -60,8 +55,8 @@ class Store:
         game_id = uuid.uuid4().hex
         with self.db.connect() as conn:
             conn.execute(
-                "INSERT INTO games (id, user_id, secret_id) VALUES (%s, %s, %s)",
-                (game_id, user_id, secret_id),
+                "INSERT INTO games (id, user_id, secret_id, created_at) VALUES (%s, %s, %s, %s)",
+                (game_id, user_id, secret_id, database.stamp()),
             )
         return game_id
 
@@ -84,10 +79,15 @@ class Store:
 
     def latest(self, user_id=None):
         with self.db.connect() as conn:
-            found = conn.execute(
-                "SELECT id FROM games WHERE user_id IS NOT DISTINCT FROM %s::bigint ORDER BY seq DESC LIMIT 1",
-                (user_id,),
-            ).fetchone()
+            if user_id is None:
+                found = conn.execute(
+                    "SELECT id FROM games WHERE user_id IS NULL ORDER BY created_at DESC, id DESC LIMIT 1"
+                ).fetchone()
+            else:
+                found = conn.execute(
+                    "SELECT id FROM games WHERE user_id = %s ORDER BY created_at DESC, id DESC LIMIT 1",
+                    (user_id,),
+                ).fetchone()
         return found["id"] if found else None
 
     def lock(self, game_id):
@@ -119,7 +119,7 @@ class Store:
     def play(self, game_id, turn):
         with self.lock(game_id):
             turn = self.check(game_id, turn)
-            with llm.meter() as usage:
+            with meter.meter() as usage:
                 self.graph.invoke(
                     {"turn": turn, "secret_id": self.row(game_id)["secret_id"]},
                     self.config(game_id),
@@ -128,17 +128,18 @@ class Store:
             status = values.get("status", "playing")
             with self.db.connect() as conn:
                 conn.execute(
-                    """
-                    UPDATE games
-                    SET status = %s, used = %s,
-                        finished_at = CASE WHEN %s::text = 'playing' THEN NULL ELSE now() END,
-                        input_tokens = input_tokens + %s,
-                        output_tokens = output_tokens + %s,
-                        cost_usd = cost_usd + %s
-                    WHERE id = %s
-                    """,
-                    (status, values.get("used", 0), status, usage.input_tokens, usage.output_tokens,
-                     usage.cost_usd, game_id),
+                    "UPDATE games SET status = %s, used = %s, finished_at = %s, "
+                    "input_tokens = input_tokens + %s, output_tokens = output_tokens + %s, cost_usd = cost_usd + %s "
+                    "WHERE id = %s",
+                    (
+                        status,
+                        values.get("used", 0),
+                        None if status == "playing" else database.stamp(),
+                        usage.input_tokens,
+                        usage.output_tokens,
+                        usage.cost_usd,
+                        game_id,
+                    ),
                 )
             return self.view(game_id)
 
@@ -175,9 +176,9 @@ class Store:
                 "rank": rank,
                 "username": row["username"],
                 "in_game_id": row["in_game_id"],
-                "points": row["points"],
-                "wins": row["wins"],
-                "played": row["played"],
+                "points": int(row["points"]),
+                "wins": int(row["wins"]),
+                "played": int(row["played"]),
                 "best": row["best"],
                 "is_me": row["user_id"] == user_id,
             }

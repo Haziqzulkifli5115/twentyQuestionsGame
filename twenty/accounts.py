@@ -4,11 +4,8 @@ import re
 import secrets
 from datetime import timedelta
 
-from psycopg import errors
-
-import db as database
-import mailer
-import settings
+from . import db as database
+from . import mailer, settings
 
 SESSION_DAYS = 7
 RESET_MINUTES = 30
@@ -88,12 +85,20 @@ def get_user(conn, user_id):
     return conn.execute("SELECT * FROM users WHERE id = %s", (user_id,)).fetchone()
 
 
+def username_taken(conn, username, except_id=None):
+    row = conn.execute(
+        "SELECT id FROM users WHERE lower(username) = lower(%s)",
+        (username,),
+    ).fetchone()
+    return row is not None and row["id"] != except_id
+
+
 def start_session(conn, user_id):
     token = secrets.token_urlsafe(32)
     moment = database.now()
     conn.execute(
         "INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (%s, %s, %s, %s)",
-        (token_hash(token), user_id, moment, moment + timedelta(days=SESSION_DAYS)),
+        (token_hash(token), user_id, database.stamp(moment), database.stamp(moment + timedelta(days=SESSION_DAYS))),
     )
     return token
 
@@ -106,20 +111,28 @@ def register(db, email, username, password):
     with db.connect() as conn:
         if conn.execute("SELECT 1 FROM users WHERE email = %s", (email,)).fetchone():
             raise AuthError("An account with this email already exists.")
+        if username_taken(conn, username):
+            raise AuthError("That username is taken. Try another one.")
         user = None
         for _ in range(20):
             try:
-                with conn.transaction():
+                with conn.savepoint():
                     user = conn.execute(
-                        "INSERT INTO users (email, username, in_game_id, password_hash) VALUES (%s, %s, %s, %s) RETURNING *",
-                        (email, username, new_in_game_id(), password_hash),
-                    ).fetchone()
+                        "INSERT INTO users (email, username, in_game_id, password_hash, created_at) "
+                        "VALUES (%s, %s, %s, %s, %s) RETURNING *",
+                        (email, username, new_in_game_id(), password_hash, database.stamp()),
+                    ).fetchall()[0]
                 break
-            except errors.UniqueViolation as problem:
-                if problem.diag.constraint_name != "users_in_game_id_key":
-                    raise AuthError("An account with this email already exists.")
+            except Exception as problem:
+                if not db.is_unique_error(problem):
+                    raise
+                if "in_game_id" in str(problem):
+                    continue
+                if "username" in str(problem):
+                    raise AuthError("That username is taken. Try another one.")
+                raise AuthError("An account with this email already exists.")
         if user is None:
-            raise AuthError("Could not create a unique in-game ID. Please try again.")
+            raise AuthError("Could not create a unique Game ID. Please try again.")
         return user, start_session(conn, user["id"])
 
 
@@ -133,7 +146,7 @@ def login(db, email, password):
         stored = row["password_hash"] if row else DUMMY_HASH
         if not verify_password(password or "", stored) or row is None:
             raise AuthError("Email or password is incorrect.")
-        conn.execute("DELETE FROM sessions WHERE expires_at < now()")
+        conn.execute("DELETE FROM sessions WHERE expires_at < %s", (database.stamp(),))
         return row, start_session(conn, row["id"])
 
 
@@ -142,8 +155,9 @@ def user_for_token(db, token):
         return None
     with db.connect() as conn:
         row = conn.execute(
-            "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = %s AND s.expires_at > now()",
-            (token_hash(token),),
+            "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id "
+            "WHERE s.token_hash = %s AND s.expires_at > %s",
+            (token_hash(token), database.stamp()),
         ).fetchone()
     if row is None:
         return None
@@ -160,7 +174,15 @@ def logout(db, token):
 def set_username(db, user_id, username):
     username = check_username(username)
     with db.connect() as conn:
-        conn.execute("UPDATE users SET username = %s WHERE id = %s", (username, user_id))
+        if username_taken(conn, username, except_id=user_id):
+            raise AuthError("That username is taken. Try another one.")
+        try:
+            with conn.savepoint():
+                conn.execute("UPDATE users SET username = %s WHERE id = %s", (username, user_id))
+        except Exception as problem:
+            if db.is_unique_error(problem):
+                raise AuthError("That username is taken. Try another one.")
+            raise
         return get_user(conn, user_id)
 
 
@@ -179,7 +201,7 @@ def change_password(db, user_id, current, new, keep_token=None):
         )
 
 
-def forgot_password(db, email):
+def forgot_password(db, email, link_base):
     email = clean_email(email)
     with db.connect() as conn:
         row = conn.execute("SELECT id, email FROM users WHERE email = %s", (email,)).fetchone()
@@ -189,17 +211,17 @@ def forgot_password(db, email):
         conn.execute("DELETE FROM password_resets WHERE user_id = %s", (row["id"],))
         conn.execute(
             "INSERT INTO password_resets (token_hash, user_id, expires_at) VALUES (%s, %s, %s)",
-            (token_hash(token), row["id"], database.now() + timedelta(minutes=RESET_MINUTES)),
+            (token_hash(token), row["id"], database.stamp(database.now() + timedelta(minutes=RESET_MINUTES))),
         )
-    mailer.send_reset(row["email"], f"{settings.frontend_url()}/reset-password?token={token}")
+    mailer.send_reset(row["email"], f"{link_base.rstrip('/')}/reset-password?token={token}")
 
 
 def reset_password(db, token, new):
     check_password(new)
     with db.connect() as conn:
         row = conn.execute(
-            "SELECT user_id FROM password_resets WHERE token_hash = %s AND expires_at > now()",
-            (token_hash(token),),
+            "SELECT user_id FROM password_resets WHERE token_hash = %s AND expires_at > %s",
+            (token_hash(token), database.stamp()),
         ).fetchone()
         if row is None:
             raise AuthError("This reset link is invalid or has expired. Please ask for a new one.")

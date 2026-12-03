@@ -3,9 +3,9 @@ from typing import Annotated, TypedDict
 
 from langgraph.graph import END, START, StateGraph
 
-import llm
-import rules
-from models import Hint, Reply
+from . import llm
+from . import rules
+from .models import Hint, Reply
 
 
 class GameState(TypedDict, total=False):

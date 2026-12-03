@@ -1,8 +1,8 @@
 const PUBLIC_PAGES = ['/login', '/register', '/forgot-password', '/reset-password']
 
 export default defineNuxtRouteMiddleware(async (to) => {
-  const { user, token, fetchMe } = useAuth()
-  if (!user.value && token.value) {
+  const { user, checked, fetchMe } = useAuth()
+  if (!checked.value) {
     await fetchMe()
   }
   const isPublic = PUBLIC_PAGES.includes(to.path)

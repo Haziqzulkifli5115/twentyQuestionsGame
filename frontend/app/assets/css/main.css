@@ -395,3 +395,20 @@ tr.gap td { border-top: 1px dashed var(--edge); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+.setup-overlay { background: rgba(5, 6, 9, 0.88); z-index: 60; align-items: start; overflow-y: auto; padding-top: 3vh; }
+.setup-card { width: min(560px, 100%); padding: 1.6rem 1.8rem 1.4rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.setup-close { position: absolute; top: 0.9rem; right: 0.9rem; }
+.setup-section { display: flex; flex-direction: column; gap: 0.35rem; padding: 0.9rem 0; border-top: 1px solid var(--edge); }
+.setup-section label { font-weight: 700; color: var(--gold); text-transform: uppercase; font-size: 0.8rem; letter-spacing: 0.1em; margin-top: 0.4rem; }
+.setup-section .label-row label { margin-top: 0; }
+.required { color: #ff8b80; text-transform: none; letter-spacing: 0; font-size: 0.75rem; margin-left: 0.3rem; }
+.optional { color: var(--muted); text-transform: none; letter-spacing: 0; font-size: 0.75rem; margin-left: 0.3rem; }
+.setup-actions { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; margin-top: 0.4rem; }
+.setup-actions .notice, .setup-actions .error { margin: 0; }
+.setup-buttons { display: flex; justify-content: flex-end; gap: 0.6rem; flex-wrap: wrap; margin-top: 0.4rem; }
+.advanced { margin-top: 0.3rem; }
+.advanced summary { cursor: pointer; color: var(--muted); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.1em; }
+.server-row { display: grid; grid-template-columns: 2fr 1fr; gap: 0.6rem; }
+.link-button { background: none; border: 0; clip-path: none; padding: 0; color: var(--gold-bright); text-transform: none; letter-spacing: 0; font-size: 0.9rem; text-decoration: underline; align-self: flex-start; }
+.link-button:hover:not(:disabled) { filter: brightness(1.2); }

@@ -1,7 +1,7 @@
 import re
 import secrets
 
-import settings
+from . import settings
 
 MAX_QUESTIONS = 20
 HINT_AFTER = 10

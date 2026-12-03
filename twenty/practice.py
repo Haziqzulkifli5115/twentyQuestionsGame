@@ -1,7 +1,7 @@
 import json
 import re
 
-import rules
+from . import rules
 
 
 def reply(system, user):

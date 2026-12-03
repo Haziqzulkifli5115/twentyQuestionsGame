@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Twenty Questions
+Comment=Face the Oracle and guess the secret in twenty questions
+Exec=TwentyQuestions
+Icon=twenty-questions
+Categories=Game;
+Terminal=false
