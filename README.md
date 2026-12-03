@@ -95,6 +95,18 @@ To use a separate database for tests, add `TEST_DATABASE_URL=...` to `.env`.
 With no email server set up, the reset link is printed in the backend terminal (Terminal 1). Copy it into your browser.
 To send real emails, fill in the optional `SMTP_` settings in `.env`.
 
+## Database schema
+
+`schema.sql` holds the game's tables. The backend runs it every time it starts (`db.py` reads it), so the tables are always up to date and you never have to run it yourself.
+
+To create the tables by hand, for example to inspect them before the first start:
+
+```
+psql -U postgres -d twenty_questions -f schema.sql
+```
+
+LangGraph's own tables (`checkpoints`, `checkpoint_blobs`, `checkpoint_writes`, `checkpoint_migrations`) are not in `schema.sql`. LangGraph creates and upgrades them itself when the backend starts.
+
 ## Where things are saved (PostgreSQL)
 
 | Table | Holds |
